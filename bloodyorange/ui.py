@@ -4,7 +4,7 @@ from contextlib import contextmanager
 
 COLOR = False
 ORANGE, PEEL, LEAF, SOFT, PINK, GOLD = (244, 114, 48), (255, 166, 87), (108, 190, 90), (140, 140, 140), (240, 90, 120), (250, 200, 80)
-FALLBACK = str.maketrans({"█": "#", "─": "-", "✓": "+", "✗": "x", "•": "*"})
+FALLBACK = str.maketrans({"█": "#", "▄": "#", "─": "-", "✓": "+", "✗": "x", "•": "*"})
 utf8 = True
 
 
@@ -160,7 +160,7 @@ def results(d, verdicts, out):
     say(paint(f"   {'':<9}{'':<30}{'time':>10}{'memory':>12}{'binary':>16}", SOFT))
     for r in d["rows"]:
         me = r["lang"] == "blood"
-        bar = "█" * max(1, round(28 * r["wall_ms"] / top))
+        bar = "▄" * max(1, round(28 * r["wall_ms"] / top))
         name, bar = LABEL[r["lang"]].ljust(9), bar.ljust(30)
         say(f"   {paint(name, ORANGE, True) if me else name}{paint(bar, ORANGE if me else SOFT)}{num(r['wall_ms'], 'ms'):>10}"
             f"{num(r['rss_mib'], 'MiB'):>12}{num(r['binary_kib'], 'KiB'):>16}")
@@ -171,4 +171,4 @@ def results(d, verdicts, out):
     for v in verdicts:
         icon, colour = ("✓", LEAF) if " as fast " in v else ("•", GOLD) if "too close" in v else ("✗", PINK)
         say(f"   {paint(icon, colour, True)} Blood was {v}")
-    say(f"\n   {paint('report', SOFT)}  {out / 'report.html'}")
+    say(f"\n   {paint('report', SOFT)}  {os.path.relpath(out / 'report.html')}")

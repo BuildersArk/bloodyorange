@@ -1,30 +1,33 @@
-<img src="logo.svg" width="140" alt="">
+<div align="center">
+
+<img src="logo.svg" width="170" alt="bloodyorange logo: a cut blood orange that doubles as a speedometer">
 
 # bloodyorange
 
 **Everyone has a Blood benchmark. This one runs your code.**
 
+Blood vs Rust, Python and Node.js · same CPU · same input · same answer, or no result
+
+<img src="assets/cli.gif" width="860" alt="Terminal recording: bloodyorange compiles a search engine in four languages, shows live rounds, then prints times, memory and sizes">
+
+<sub>A real run on a laptop, sped up about 9 times. When it's a tie, it says so.</sub>
+
+</div>
+
 Published benchmarks tell you how someone else's program did on someone else's server. bloodyorange answers the question you actually have: did porting *this* to Blood pay off, on *my* machine?
 
 Give it a Blood program, the Rust, Python or Node.js version it replaces, and an input file. bloodyorange compiles and races them in a locked-down container, checks that they print exactly the same thing, and hands you a receipt you can share.
 
-```text
-jsonfilter ─ Decode JSON lines, keep slow errors
-✓ Squeezing sources into binaries 12.6s
-✓ Racing 4 programs, 12 rounds, same CPU, 512m each 32.0s
+## The report
 
-                                             time      memory          binary
-Blood    █                                49.5 ms    22.1 MiB         182 KiB
-Rust     ███                               135 ms    21.7 MiB         437 KiB
-Node.js  █████████                         467 ms    87.1 MiB   needs runtime
-Python   ████████████████████████████    1,421 ms    16.7 MiB   needs runtime
+Every race writes a page you can open, send to a teammate or post. It says what was raced, in which languages, and by how much. The dials are the logo: straight up is a tie, right means Blood was faster.
 
-✓ Blood was 2.64x as fast as Rust
-✓ Blood was 9.17x as fast as Node.js
-✓ Blood was 28.79x as fast as Python
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/report-dark.png">
+  <img src="assets/report-light.png" alt="HTML report: speed dials for Rust, Node.js and Python, with charts for time, memory, binary size and WebAssembly size">
+</picture>
 
-Real output from a laptop (Intel i7-8550U, Docker on Windows). Rust won two of the six built-in examples, and the receipt says so when that happens.
+It's one file with no external scripts or fonts, and it never includes your source code. You also get a Markdown version for pull requests and a JSON file with every sample.
 
 ## Try it
 
@@ -44,12 +47,14 @@ Median times from the same laptop, one CPU, 12 rounds each:
 
 | Example | What it does | Blood | Rust | Node.js | Python |
 |---|---|--:|--:|--:|--:|
-| `search` | Index 20,000 documents and rank them for 200 queries (BM25) | **175 ms** | 185 ms | 2,037 ms | 3,212 ms |
+| `search` | Index 20,000 documents and rank them for 200 queries (BM25); often too close to call against Rust | 175 ms | 185 ms | 2,037 ms | 3,212 ms |
 | `routes` | Fastest routes across a city road map (Dijkstra) | 64.6 ms | **53.6 ms** | 533 ms | 926 ms |
 | `latency` | p50, p95 and p99 response times per API endpoint | 234 ms | **148 ms** | 924 ms | 1,020 ms |
 | `jsonfilter` | Decode JSON lines, keep slow errors | **51.3 ms** | 139 ms | 470 ms | 1,450 ms |
 | `logregex` | Find failed API calls in a web log with a regex | **69.4 ms** | 82.1 ms | 290 ms | 604 ms |
 | `wordcount` | Count words, sort by frequency (Blood and Rust too close to call) | 458 ms | 416 ms | 1,439 ms | 1,755 ms |
+
+Blood won two, Rust won two, and two are near ties.
 
 Run one with `python bloodyorange.py demo search`, or all six with `python bloodyorange.py demo`. To add one, make a folder in `examples/` with the programs, an `input.txt` and an `about.txt`.
 

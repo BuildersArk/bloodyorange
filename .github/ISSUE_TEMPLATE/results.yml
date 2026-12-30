@@ -1,0 +1,12 @@
+name: Share a result
+description: Results from your machine, or one that looks unfair
+labels: [results]
+body:
+  - type: textarea
+    attributes:
+      label: Your receipt
+      description: Paste `receipt.md` from the results folder. Check it first for anything you want to keep private.
+    validations: { required: true }
+  - type: textarea
+    attributes:
+      label: Anything surprising?

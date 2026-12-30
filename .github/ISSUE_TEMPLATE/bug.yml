@@ -1,0 +1,14 @@
+name: Something went wrong
+description: An error, a crash or a confusing message
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: Include the command you ran and everything it printed.
+    validations: { required: true }
+  - type: input
+    attributes:
+      label: Versions
+      description: "Output of `bloodyorange --version`, your operating system, and `docker --version`"
+    validations: { required: true }

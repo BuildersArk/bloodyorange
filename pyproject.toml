@@ -1,12 +1,11 @@
 [build-system]
-requires = ["hatchling>=1.27"]
+requires = ["hatchling>=1.27", "hatch-fancy-pypi-readme>=24.1"]
 build-backend = "hatchling.build"
 
 [project]
 name = "bloodyorange"
-dynamic = ["version"]
+dynamic = ["version", "readme"]
 description = "Did porting this to Blood pay off? Race Blood against Rust, Python and Node.js on your own machine."
-readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
@@ -16,6 +15,7 @@ keywords = ["blood", "blood-lang", "benchmark", "rust", "docker"]
 classifiers = ["Environment :: Console", "Topic :: System :: Benchmark", "Programming Language :: Python :: 3"]
 
 [project.urls]
+Changelog = "https://github.com/buildersark/bloodyorange/blob/main/CHANGELOG.md"
 Homepage = "https://github.com/buildersark/bloodyorange"
 Issues = "https://github.com/buildersark/bloodyorange/issues"
 
@@ -26,7 +26,7 @@ bloodyorange = "bloodyorange.cli:start"
 path = "bloodyorange/__init__.py"
 
 [tool.hatch.build.targets.sdist]
-include = ["/bloodyorange", "/bloodyorange.py", "/docker", "/examples", "/tests", "/skills", "/logo.svg", "/README.md", "/LICENSE"]
+include = ["/bloodyorange", "/bloodyorange.py", "/docker", "/examples", "/tests", "/skills", "/logo.svg", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["bloodyorange"]
@@ -34,3 +34,20 @@ packages = ["bloodyorange"]
 [tool.hatch.build.targets.wheel.force-include]
 docker = "bloodyorange/docker"
 examples = "bloodyorange/examples"
+
+# PyPI can't resolve links relative to the repository, so the copy it gets has full ones.
+[tool.hatch.metadata.hooks.fancy-pypi-readme]
+content-type = "text/markdown"
+fragments = [{ path = "README.md" }]
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '(?s)<picture>.*?(<img [^>]*>).*?</picture>'
+replacement = '\1'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = 'src="(?!https?:)([^"]+)"'
+replacement = 'src="https://raw.githubusercontent.com/buildersark/bloodyorange/main/\1"'
+
+[[tool.hatch.metadata.hooks.fancy-pypi-readme.substitutions]]
+pattern = '\]\((?!https?:|#)([^)]+)\)'
+replacement = '](https://github.com/buildersark/bloodyorange/blob/main/\1)'

@@ -33,6 +33,39 @@ def docker(*args, quiet=True, check=True):
     return p
 
 
+def docker_cpus():
+    """How many CPUs Docker has. Stops with a plain message when Docker can't run this tool."""
+    p = docker("info", "-f", "{{.NCPU}} {{.Architecture}} {{.OSType}}", check=False)
+    found = [line.split() for line in p.stdout.splitlines() if line[:1].isdigit() and len(line.split()) == 3]
+    if p.returncode or not found or found[-1][0] == "0":
+        die("Docker isn't running. Start Docker, wait until it's ready, then try again.")
+    cpus, arch, system = found[-1]
+    if arch not in ("x86_64", "amd64"):
+        die(f"this needs an x86-64 machine, and Docker here runs on {arch}. Arm isn't supported yet.")
+    if system != "linux":
+        die("Docker is set to Windows containers. Switch it to Linux containers, then try again.")
+    return int(cpus)
+
+
+def data_folder():
+    return Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / NAME
+
+
+def clean():
+    """Removes what the tool keeps on this machine: its Docker images and the generated example inputs."""
+    docker_cpus()
+    images = docker("image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "--filter", f"reference={NAME}").stdout.split()
+    if images:
+        docker("image", "rm", *images)
+    inputs = list(data_folder().glob("*-v1.txt")) if data_folder().is_dir() else []
+    for f in inputs:
+        f.unlink()
+    if inputs and not any(data_folder().iterdir()):
+        data_folder().rmdir()
+    ui.info(f"Removed {len(images)} Docker image(s) and {len(inputs)} example input file(s).")
+    ui.info("Your reports are untouched. They are in the results folder wherever you ran a race.")
+
+
 def ensure_image(rebuild=False):
     if rebuild or docker("image", "inspect", IMAGE, check=False).returncode:
         ui.info(f"Building {IMAGE}. This is the only step that goes online, and it happens once.")
@@ -100,6 +133,11 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
         die("pass at most one program per language")
     if not Path(input_path).is_file():
         die(f"no such input file: {input_path}")
+    cpus = docker_cpus()
+    cpu = min(2, cpus - 1) if cpu is None else cpu
+    if not 0 <= cpu < cpus:
+        die(f"--cpu {cpu} doesn't exist here. Docker has CPUs 0 to {cpus - 1}.")
+    build_limits = "--memory", "3g", "--cpus", str(min(4, cpus))
     ensure_image()
     names = {p["id"]: LABEL[p["lang"]] for p in programs}
 
@@ -122,7 +160,7 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
         docker("volume", "create", volume)
         with ui.step("Squeezing sources into binaries") as show:
             built = container("build", job, volume, lambda e: show(f"now {names[e['now']]}"),
-                              "--memory", "3g", "--cpus", "4")
+                              *build_limits)
         for p in programs:
             if not built[p["id"]]["ok"]:
                 die(f"{p['source'].name} did not compile:\n{built[p['id']]['log']}")
@@ -138,7 +176,7 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
         if wasm and not res["errors"]:
             (job / "wasm.json").write_text(json.dumps(spec))
             with ui.step("Shrinking to WebAssembly"):
-                small = container("wasm", job, volume, lambda e: None, "--memory", "3g", "--cpus", "4")
+                small = container("wasm", job, volume, lambda e: None, *build_limits)
     finally:
         shutil.rmtree(job, ignore_errors=True)
         docker("volume", "rm", "-f", volume, check=False)
@@ -198,7 +236,7 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
 
 def make_input(name):
     """Seeded example data, kept out of the project folder. Same bytes on every machine."""
-    base = Path(os.environ.get("LOCALAPPDATA") or Path.home() / ".cache") / NAME
+    base = data_folder()
     path = base / f"{name}-v1.txt"
     if path.exists():
         return path
@@ -398,7 +436,7 @@ def main():
     common.add_argument("--runs", type=int, default=12, help="timed rounds (default 12)")
     common.add_argument("--warmup", type=int, default=2, help="untimed rounds first (default 2)")
     common.add_argument("--memory", default="512m", help="memory cap while timing (default 512m)")
-    common.add_argument("--cpu", type=int, default=2, help="which CPU to pin to (default 2)")
+    common.add_argument("--cpu", type=int, help="which CPU to pin to (default 2, or the last one on smaller machines)")
     common.add_argument("--timeout", type=int, default=60, help="seconds allowed per run (default 60)")
     common.add_argument("--no-wasm", action="store_true", help="skip the WebAssembly size check")
     common.add_argument("--open", action="store_true", help="open the HTML report")
@@ -410,6 +448,7 @@ def main():
     d = sub.add_parser("demo", parents=[common], help="run the built-in examples")
     d.add_argument("name", nargs="?", choices=examples(), help="one example (default: all)")
     sub.add_parser("image", help="rebuild the Docker image")
+    sub.add_parser("clean", help="remove the Docker image and generated example inputs")
     ui.setup()
     a = ap.parse_args()
     asking = a.cmd is None
@@ -419,7 +458,10 @@ def main():
             sys.exit(2)
         a = common.parse_args([], a)
     ui.banner()
+    if a.cmd == "clean":
+        return clean()
     if a.cmd == "image":
+        docker_cpus()
         return ensure_image(rebuild=True)
     if a.runs < 3 or a.warmup < 0:
         die("--runs must be at least 3 and --warmup at least 0")

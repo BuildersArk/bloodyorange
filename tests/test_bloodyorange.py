@@ -223,6 +223,29 @@ class Live(unittest.TestCase):
         self.assertEqual(ui.fit([("12345", None), ("678", None), ("90", None)], 9), "12345678")
 
 
+class Machine(unittest.TestCase):
+    def docker(self, text, code=0):
+        return mock.patch.object(bo, "docker", return_value=subprocess.CompletedProcess([], code, text))
+
+    def test_unsuitable_machines_get_a_plain_message(self):
+        for text, code, words in [("Cannot connect", 1, "isn't running"), ("0  \nERROR", 0, "isn't running"),
+                                  ("8 aarch64 linux\n", 0, "x86-64"), ("8 x86_64 windows\n", 0, "Linux containers")]:
+            with self.subTest(words), self.docker(text, code), mock.patch.object(ui, "error") as said, self.assertRaises(SystemExit):
+                bo.docker_cpus()
+            self.assertIn(words, said.call_args[0][0])
+        with self.docker("WARNING: something\n2 x86_64 linux\n"):
+            self.assertEqual(bo.docker_cpus(), 2)
+
+    def test_clean_only_removes_our_files(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bo, "data_folder", return_value=Path(d)), \
+                mock.patch.object(bo, "docker_cpus"), mock.patch("builtins.print"), self.docker("bloodyorange:1\n") as run:
+            for n in ("search-v1.txt", "keep.txt"):
+                (Path(d) / n).write_text("x")
+            bo.clean()
+            self.assertEqual([f.name for f in Path(d).iterdir()], ["keep.txt"])
+            self.assertEqual(run.call_args_list[-1][0], ("image", "rm", "bloodyorange:1"))
+
+
 class Logo(unittest.TestCase):
     def test_terminal_art_is_complete(self):
         for row in logo.TERMINAL:

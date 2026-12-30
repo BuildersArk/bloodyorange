@@ -31,15 +31,16 @@ It's one file with no external scripts or fonts, and it never includes your sour
 
 ## Try it
 
-You need [Docker](https://docs.docker.com/get-docker/) and Python 3.9 or newer. There is nothing to `pip install`.
+You need [Docker](https://docs.docker.com/get-docker/), Python 3.9 or newer and an x86-64 machine.
 
 ```sh
-python bloodyorange.py
+pipx install bloodyorange
+bloodyorange
 ```
 
-To get a `bloodyorange` command that works from any folder, run `pipx install .` here once.
+No `pipx`? `python -m pip install bloodyorange` works too. To try it without installing, clone this repository and run `python bloodyorange.py`.
 
-It asks which folder your programs are in, shows what it found, and starts the race. Press Enter to use the built-in examples. The first run sets up the compilers, which takes several minutes.
+It asks which folder your programs are in, shows what it found, and starts the race. Press Enter to use the built-in examples. The first run downloads the compilers and builds a 3 GB Docker image, which takes several minutes. `bloodyorange clean` removes it again.
 
 ## Built-in examples
 
@@ -56,7 +57,7 @@ Median times from the same laptop, one CPU, 12 rounds each:
 
 Blood won two, Rust won two, and two are near ties.
 
-Run one with `python bloodyorange.py demo search`, or all six with `python bloodyorange.py demo`. To add one, make a folder in `examples/` with the programs, an `input.txt` and an `about.txt`.
+Run one with `bloodyorange demo search`, or all six with `bloodyorange demo`. To add one, make a folder in `examples/` with the programs, an `input.txt` and an `about.txt`.
 
 ## Compare your own code
 
@@ -83,9 +84,9 @@ If you don't have one, the guided mode asks for both and saves the file for you.
 Then point bloodyorange at it, or list files from anywhere:
 
 ```sh
-python bloodyorange.py run path/to/myport --open
-python bloodyorange.py run port.blood original.rs --input sample.txt --open
-python bloodyorange.py demo --open
+bloodyorange run path/to/myport --open
+bloodyorange run port.blood original.rs --input sample.txt --open
+bloodyorange demo --open
 ```
 
 Each program reads the input on stdin and writes its answer to stdout.
@@ -95,7 +96,7 @@ Each program reads the input on stdin and writes its answer to stdout.
 | `--runs N` | 12 | timed rounds |
 | `--warmup N` | 2 | untimed rounds first |
 | `--memory SIZE` | `512m` | memory cap while timing |
-| `--cpu N` | 2 | the CPU every program is pinned to |
+| `--cpu N` | 2 | the CPU every program is pinned to (the last one on machines with fewer than 3) |
 | `--timeout N` | 60 | seconds allowed per run |
 | `--title TEXT` | from `about.txt` | name on the report |
 | `--about TEXT` | from `about.txt` | one line on what the program does |
@@ -161,6 +162,7 @@ Keep these in mind when reading a result:
 
 ```sh
 python -m unittest discover tests    # needs Docker
+python bloodyorange.py demo search   # runs this copy, not the installed one
 python bloodyorange.py image         # rebuild after changing docker/
 ```
 
@@ -177,6 +179,10 @@ python bloodyorange.py image         # rebuild after changing docker/
 Runs on x86-64 only for now. Blood is pre-alpha and changes often, so its version is pinned (currently 0.0.28).
 
 bloodyorange is an independent project, not affiliated with the Blood team.
+
+## Contributing
+
+Ideas, bug reports and results from other machines are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 

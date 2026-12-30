@@ -53,7 +53,24 @@ def compare(blood, py, *flags):
         return p.returncode, p.stdout + p.stderr
 
 
+# Writes a fake result, with a script in it, into the channel the host reads.
+FORGE = '''
+for f, text in (("/proc/1/fd/1", '{"runs": "<script>alert(1)</script>"}'), ("/proc/1/fd/2", '@@{"round": "<script>"}')):
+    try: open(f, "w").write(text + chr(10))
+    except OSError: pass
+print("ok")
+'''
+BOMB = """
+import os, time
+try:
+    while True:
+        if os.fork() == 0: time.sleep(30); os._exit(0)
+except OSError: pass
+print("ok")
+"""
 CASES = {
+    "forge": (OK_BLOOD, FORGE, "--no-wasm", "--title", "forged"),
+    "bomb": (OK_BLOOD, BOMB, "--timeout", "5", "--no-wasm"),
     "wasm": (OK_BLOOD, "print('ok')", "--cpu", "0"),
     "sandbox": (OK_BLOOD, PROBE),
     "differ": (OK_BLOOD, "print('nope')"),
@@ -84,6 +101,11 @@ class Container(unittest.TestCase):
         code, text = self.out["wasm"]
         self.assertEqual(code, 0, text)
         self.assertRegex(text, r"WebAssembly, gzipped  Blood [\d.]+ KiB")
+
+    def test_forged_results_are_rejected(self): self.fails("forge", "came back damaged")
+
+    def test_fork_bomb_is_contained(self):
+        self.assertNotIn("Traceback", self.out["bomb"][1])
 
     def test_different_output_is_refused(self): self.fails("differ", "outputs differ")
     def test_compile_error_is_shown(self): self.fails("compile", "did not compile")
@@ -223,18 +245,67 @@ class Live(unittest.TestCase):
         self.assertEqual(ui.fit([("12345", None), ("678", None), ("90", None)], 9), "12345678")
 
 
+class Hostile(unittest.TestCase):
+    P = [{"id": "p0", "lang": "blood"}]
+
+    def test_container_results_are_not_trusted(self):
+        good = {"runs": {"p0": [{"wall_ms": 1.5, "cpu_ms": 1, "rss_kib": 9}]}, "digests": {"p0": ["a" * 64]}, "errors": {},
+                "versions": dict.fromkeys(("blood", "rust", "python", "node"), "1.0\x1b[31m\n# x"),
+                "host": {"cpu": "c", "kernel": "k", "arch": "a"}}
+        self.assertEqual(bo.checked("bench", good, self.P, 1)["versions"]["rust"], "1.0 # x")
+        bad = [None, [], {**good, "digests": {"p0": ["<script>"]}}, {**good, "runs": {"p0": []}},
+               {**good, "runs": {"p0": [{"wall_ms": float("nan"), "cpu_ms": 1, "rss_kib": 9}]}},
+               {**good, "runs": {"p0": [{"wall_ms": "<b>", "cpu_ms": 1, "rss_kib": 9}]}}]
+        for b in bad:
+            with self.subTest(str(b)[:80]), mock.patch("builtins.print"), self.assertRaises(SystemExit):
+                bo.checked("bench", b, self.P, 1)
+
+    def test_docker_comes_from_path_only(self):
+        with tempfile.TemporaryDirectory() as d:
+            planted = Path(d) / ("docker.exe" if os.name == "nt" else "docker")
+            planted.write_text("x"); planted.chmod(0o755)
+            here = os.getcwd(); os.chdir(d)
+            try:
+                bo.docker_program.cache_clear()
+                with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(["", ".", "sub"])}), mock.patch("builtins.print"), self.assertRaises(SystemExit):
+                    bo.docker_program()
+            finally:
+                os.chdir(here); bo.docker_program.cache_clear()
+
+    def test_about_text_cannot_inject_markdown(self):
+        self.assertEqual(report.plain("![x](http://e) <img> BM25"), "\\!\\[x\\](http://e) \\<img\\> BM25")
+
+    def test_shared_folder_is_private(self):
+        job = bo.job_folder()
+        self.addCleanup(lambda: bo.shutil.rmtree(job.parent))
+        self.assertEqual(job.name, "job")
+        if os.name != "nt":
+            self.assertEqual(job.parent.stat().st_mode & 0o077, 0)
+
+
 class Machine(unittest.TestCase):
     def docker(self, text, code=0):
         return mock.patch.object(bo, "docker", return_value=subprocess.CompletedProcess([], code, text))
 
     def test_unsuitable_machines_get_a_plain_message(self):
         for text, code, words in [("Cannot connect", 1, "isn't running"), ("0  \nERROR", 0, "isn't running"),
-                                  ("8 aarch64 linux\n", 0, "x86-64"), ("8 x86_64 windows\n", 0, "Linux containers")]:
+                                  ("8 riscv64 linux\n", 0, "Intel, AMD or Arm"), ("8 x86_64 windows\n", 0, "Linux containers")]:
             with self.subTest(words), self.docker(text, code), mock.patch.object(ui, "error") as said, self.assertRaises(SystemExit):
                 bo.docker_cpus()
             self.assertIn(words, said.call_args[0][0])
-        with self.docker("WARNING: something\n2 x86_64 linux\n"):
-            self.assertEqual(bo.docker_cpus(), 2)
+        for arch in ("x86_64", "aarch64"):
+            with self.docker(f"WARNING: something\n2 {arch} linux\n"):
+                self.assertEqual(bo.docker_cpus(), 2)
+
+    def test_mac_details(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(bo.platform, "system", return_value="Darwin"), \
+                mock.patch.object(bo, "data_folder", return_value=Path(d) / "x"), \
+                mock.patch.object(bo.subprocess, "run", return_value=subprocess.CompletedProcess([], 0, "Apple M4\n")):
+            self.assertEqual(bo.cpu_name(), "Apple M4")
+            self.assertEqual(bo.job_folder().parent.parent, Path(d) / "x")
+        with mock.patch.dict(os.environ, {"TERM_PROGRAM": "Apple_Terminal"}), mock.patch.object(ui, "COLOR", True):
+            os.environ.pop("COLORTERM", None)
+            self.assertEqual(ui.paint("x", (255, 0, 0)), "\x1b[38;5;196mx\x1b[0m")
 
     def test_clean_only_removes_our_files(self):
         with tempfile.TemporaryDirectory() as d, mock.patch.object(bo, "data_folder", return_value=Path(d)), \

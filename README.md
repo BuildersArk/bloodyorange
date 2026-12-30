@@ -31,7 +31,7 @@ It's one file with no external scripts or fonts, and it never includes your sour
 
 ## Try it
 
-You need [Docker](https://docs.docker.com/get-docker/), Python 3.9 or newer and an x86-64 machine.
+You need [Docker](https://docs.docker.com/get-docker/) and Python 3.9 or newer. It runs on Windows, macOS and Linux, on Intel, AMD and Arm chips, including Apple silicon Macs.
 
 ```sh
 pipx install bloodyorange
@@ -142,7 +142,7 @@ Setup downloads the compilers once, pinned by checksum where the publisher provi
 - **Same answer first.** Output is hashed on every run. If one byte differs, you get an error and no speed numbers.
 - **Taking turns.** Programs run in rotating order, and each comparison uses runs from the same round, so a busy moment affects everyone.
 - **Honest ties.** If the middle 80% of rounds includes both a win and a loss, the verdict is "too close to call".
-- **Same CPU features.** Rust and Blood both target `x86-64-v3`.
+- **Same CPU features.** Rust and Blood are always built for the same CPU target: `x86-64-v3` on Intel and AMD, `generic` on Arm.
 
 Keep these in mind when reading a result:
 
@@ -176,7 +176,7 @@ python bloodyorange.py image         # rebuild after changing docker/
 | `skills/` | instructions for coding agents |
 | `examples/` | six programs, each in four languages |
 
-Runs on x86-64 only for now. Blood is pre-alpha and changes often, so its version is pinned (currently 0.0.28).
+Blood is pre-alpha and changes often, so its version is pinned (currently 0.0.28).
 
 bloodyorange is an independent project, not affiliated with the Blood team.
 

@@ -62,10 +62,15 @@ def given(d):
     return f"{d['input_file']}, {size}, {d['input_lines']:,} lines"
 
 
+def plain(text):
+    """Text from about.txt may be pasted into a post or comment, so it can't add links, images or HTML there."""
+    return re.sub(r"([\\`*_\[\]<>|!#~])", r"\\\1", text)
+
+
 def markdown(d):
     top = max(r["wall_ms"] for r in d["rows"])
     w = max(len(LABEL[r["lang"]]) for r in d["rows"])
-    lines = [f"## {d['title']}, raced in {raced(d)}", "", *([d["about"] + ".", ""] if d["about"] else []), "Blood was " + "; ".join(verdicts(d)) + ".", "",
+    lines = [f"## {plain(d['title'])}, raced in {raced(d)}", "", *([plain(d["about"]) + ".", ""] if d["about"] else []), "Blood was " + "; ".join(verdicts(d)) + ".", "",
              "| | Time (median) | Range | CPU time | Peak memory | Binary |", "|---|--:|--:|--:|--:|--:|"]
     lines += [f"| {LABEL[r['lang']]} | {num(r['wall_ms'], 'ms')} | {r['wall_min']:.1f} to {r['wall_max']:.1f} ms | "
               f"{num(r['cpu_ms'], 'ms')} | {num(r['rss_mib'], 'MiB')} | {num(r['binary_kib'], 'KiB')} |" for r in d["rows"]]
@@ -77,12 +82,12 @@ def markdown(d):
                                 for r in d["rows"]] + ["```", ""]
     lines += [f"- {n}" for n in notes(d)]
     lines += ["", "| Program | File | Version | Lines of code |", "|---|---|---|--:|"]
-    lines += [f"| {LABEL[r['lang']]} | `{r['file'].replace('|', ' ')}` | {version(d['versions'][r['lang']])} | {r['lines']} |" for r in d["rows"]]
+    lines += [f"| {LABEL[r['lang']]} | `{re.sub('[|`]', ' ', r['file'])}` | {version(d['versions'][r['lang']])} | {r['lines']} |" for r in d["rows"]]
     lines += ["", f"**Setup:** {d['host']['cpu']}, Linux {d['host']['kernel']}, CPU {d['cpu_index']} only, {d['memory']} memory, "
               f"{d['runs']} rounds after {d['warmup']} warm-ups, input {given(d)}.",
               "", "**Versions:** " + "; ".join(d["versions"][r["lang"]] for r in d["rows"]) + ".", ""]
     lines += [f"- {LABEL[r['lang']]}: `{r['flags']}`" for r in d["rows"] if r["flags"]]
-    lines += ["", f"**Reproduce:** `{d['command']}`", "", f"Image `{d['image'][:19]}`, output SHA-256 `{d['output_sha256'][:16]}`", ""]
+    lines += ["", f"**Reproduce:** `{d['command'].replace('`', ' ')}`", "", f"Image `{d['image'][:19]}`, output SHA-256 `{d['output_sha256'][:16]}`", ""]
     return "\n".join(lines)
 
 
@@ -163,7 +168,7 @@ def page(d):
                   for r in d["rows"])
     flags = "".join(f"<dt>{LABEL[r['lang']]}</dt><dd>{e(d['versions'][r['lang']])}"
                     + (f"<br><code>{e(r['flags'])}</code>" if r["flags"] else "") + "</dd>" for r in d["rows"])
-    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+    return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{e(d['title'])}, {raced(d)} | {d['tool']}</title><link rel="icon" href="{ICON}"><style>{CSS}</style></head><body><main>
 <header class="brand">{SVG.replace(' xmlns="http://www.w3.org/2000/svg"', ' aria-hidden="true"')}{d['tool']}<span>{d['when']}</span></header>
 <p class="what">{e(d['title'])}</p><h1>Blood was {e(v[0])}</h1>
@@ -178,7 +183,7 @@ def page(d):
 <section><h2>Read this before sharing</h2><ul>{''.join(f'<li>{e(n)}</li>' for n in notes(d))}</ul></section>
 <section><h2>Reproduce it</h2><p class="cmd"><code>{e(d['command'])}</code></p><dl><dt>Machine</dt><dd>{e(d['host']['cpu'])}, Linux {e(d['host']['kernel'])}</dd>
 <dt>Limits</dt><dd>CPU {d['cpu_index']} only, {e(d['memory'])} memory, no network</dd><dt>Rounds</dt><dd>{d['runs']} timed, {d['warmup']} warm-up</dd>
-{flags}<dt>Image</dt><dd><code>{e(d['image'])}</code></dd><dt>Output</dt><dd><code>{d['output_sha256']}</code></dd></dl></section>
+{flags}<dt>Image</dt><dd><code>{e(d['image'])}</code></dd><dt>Output</dt><dd><code>{e(d['output_sha256'])}</code></dd></dl></section>
 </main></body></html>"""
 
 

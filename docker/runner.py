@@ -7,7 +7,9 @@ import gzip, hashlib, json, os, re, shutil, signal, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 
 JOB, OUT = "/job", "/out"
-CPU = "x86-64-v3"  # Blood's Linux baseline; Rust gets the same target so neither has extra SIMD.
+CPU = open("/opt/bench-cpu").read().strip()  # x86-64-v3 on Intel and AMD, generic on Arm
+
+BUILD_LIMIT = 15 * 60  # seconds; a compiler can be made to run for ever
 
 
 def tell(**event):
@@ -16,9 +18,15 @@ def tell(**event):
 
 
 def sh(cmd, cwd=None, env=None):
-    p = subprocess.run(cmd, cwd=cwd, env={**os.environ, **(env or {})}, stdout=subprocess.PIPE,
-                       stderr=subprocess.STDOUT, text=True, errors="replace")
-    return p.returncode, p.stdout
+    p = subprocess.Popen(cmd, cwd=cwd, env={**os.environ, **(env or {})}, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+    try:
+        text, _ = p.communicate(timeout=BUILD_LIMIT)
+        return p.returncode, text
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        return 124, f"stopped after {BUILD_LIMIT // 60} minutes"
 
 
 def build_one(prog, out):
@@ -140,7 +148,7 @@ def timed(argv, limit):
 
 def cpu_model():
     m = re.search(r"model name\s*: (.+)", open("/proc/cpuinfo").read())
-    return m[1] if m else "unknown"
+    return m[1] if m else None  # Arm Linux gives no name
 
 
 def bench(spec):
@@ -177,7 +185,7 @@ def bench(spec):
         "python": ["/opt/python/bin/python3.14", "--version"], "node": ["node", "--version"]}.items()}
     versions["node"] = "Node.js " + versions["node"]
     return {"runs": runs, "digests": {i: sorted(d) for i, d in digests.items()}, "errors": errors,
-            "host": {"cpu": cpu_model(), "kernel": os.uname().release,
+            "host": {"cpu": cpu_model(), "kernel": os.uname().release, "arch": os.uname().machine,
                      "load": os.getloadavg()[0],
                      "cpus_allowed": sorted(os.sched_getaffinity(0))},
             "versions": versions}

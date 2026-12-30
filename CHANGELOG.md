@@ -12,4 +12,4 @@ First release.
 - Six built-in examples in all four languages, a guided mode, and a skill for coding agents.
 - Runs offline in a locked-down container once its one-time setup is done.
 
-Uses Blood 0.0.28, Rust 1.93, Node.js 22 and Python 3.14. Needs Docker and an x86-64 machine.
+Uses Blood 0.0.28, Rust 1.93, Node.js 22 and Python 3.14. Needs Docker. Works on Windows, macOS and Linux, on Intel, AMD and Arm chips. Arm support is new and has been tested under emulation; reports from real Arm machines are welcome.

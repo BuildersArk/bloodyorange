@@ -1,5 +1,5 @@
 """bloodyorange: did porting this to Blood pay off?  Needs Python 3.9+ and Docker, nothing else."""
-import argparse, itertools, json, os, platform, random, secrets, shutil, statistics, subprocess, sys, tempfile, threading, time, webbrowser
+import argparse, collections, functools, itertools, json, math, os, platform, random, re, secrets, shlex, shutil, statistics, subprocess, sys, tempfile, threading, time, webbrowser
 from pathlib import Path
 
 from . import __version__, ui
@@ -10,7 +10,8 @@ BLOOD_VERSION = "0.0.28"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE if (HERE / "docker").is_dir() else HERE.parent  # installed copy, or the project folder
 RUN_AS = f"python {NAME}.py" if sys.argv[0].endswith(".py") else NAME
-IMAGE = f"{NAME}:{BLOOD_VERSION}-r2"  # raise the last number whenever docker/ changes
+MAX_RESULT = 32 << 20  # far more than an honest run sends back
+IMAGE = f"{NAME}:{BLOOD_VERSION}-r3"  # raise the last number whenever docker/ changes
 LANGS = {".blood": "blood", ".rs": "rust", ".py": "python", ".js": "node", ".mjs": "node"}
 EXAMPLES = ROOT / "examples"  # every folder in here with a .blood file is a demo
 ABOUT = "about.txt"
@@ -21,13 +22,19 @@ def die(msg):
     sys.exit(1)
 
 
+@functools.lru_cache(None)
+def docker_program():
+    """Docker's full path, from PATH only. Windows would otherwise run a docker.exe planted in the current folder."""
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        f = os.path.join(folder.strip('"'), "docker.exe" if os.name == "nt" else "docker")
+        if os.path.isabs(f) and os.path.isfile(f) and os.access(f, os.X_OK):
+            return f
+    die("Docker is not installed or not on PATH. Get it from https://docs.docker.com/get-docker/")
+
+
 def docker(*args, quiet=True, check=True):
-    try:
-        p = subprocess.run(["docker", *args], text=True, encoding="utf-8", errors="replace",
-                           stdout=subprocess.PIPE if quiet else None,
-                           stderr=subprocess.STDOUT if quiet else None)
-    except FileNotFoundError:
-        die("Docker is not installed or not on PATH")
+    p = subprocess.run([docker_program(), *args], text=True, encoding="utf-8", errors="replace",
+                       stdout=subprocess.PIPE if quiet else None, stderr=subprocess.STDOUT if quiet else None)
     if check and p.returncode:
         die(f"docker {args[0]} failed\n{p.stdout or ''}")
     return p
@@ -40,11 +47,32 @@ def docker_cpus():
     if p.returncode or not found or found[-1][0] == "0":
         die("Docker isn't running. Start Docker, wait until it's ready, then try again.")
     cpus, arch, system = found[-1]
-    if arch not in ("x86_64", "amd64"):
-        die(f"this needs an x86-64 machine, and Docker here runs on {arch}. Arm isn't supported yet.")
+    if arch not in ("x86_64", "amd64", "aarch64", "arm64"):
+        die(f"this needs a 64-bit Intel, AMD or Arm machine, and Docker here runs on {arch}.")
     if system != "linux":
         die("Docker is set to Windows containers. Switch it to Linux containers, then try again.")
     return int(cpus)
+
+
+def cpu_name():
+    """Arm Linux doesn't say which chip it runs on, so ask the host. Macs know theirs by name."""
+    try:
+        if platform.system() == "Darwin":
+            return subprocess.run(["/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string"], capture_output=True, text=True).stdout.strip() or "Mac"
+    except OSError:
+        pass
+    return platform.processor() or f"{platform.machine()} CPU"
+
+
+def job_folder():
+    """A folder for Docker to read, inside one that other people on this computer can't open. On a Mac it goes under the home folder, which every Docker app there can share."""
+    parent = None
+    if platform.system() == "Darwin":
+        parent = data_folder()
+        parent.mkdir(parents=True, exist_ok=True)
+    job = Path(tempfile.mkdtemp(prefix=f"{NAME}-", dir=parent)) / "job"
+    (job / "src").mkdir(parents=True)
+    return job
 
 
 def data_folder():
@@ -77,21 +105,29 @@ def container(mode, job, volume, on_event, *limits):
     """Untrusted code runs here. No network, non-root, no capabilities, read-only system, and the
     only host folder it can see is a read-only copy of the files being compared."""
     p = subprocess.Popen(
-        ["docker", "run", "--rm", "--name", f"{volume}-{mode}", "--pull", "never", "--network", "none", "--cap-drop", "ALL",
+        [docker_program(), "run", "--rm", "--name", f"{volume}-{mode}", "--pull", "never", "--network", "none", "--cap-drop", "ALL",
          "--security-opt", "no-new-privileges", "--read-only", "--init", "--pids-limit", "512",
          "--ulimit", "fsize=1073741824", "--ulimit", "core=0", *limits,
-         "--mount", f"type=bind,src={job},dst=/job,readonly",
-         "--mount", f"type=volume,src={volume},dst=/out" + (",readonly" if mode == "bench" else ""),
+         *(["-v", f"{job}:/job:ro,Z"] if os.path.exists("/sys/fs/selinux/enforce") else ["--mount", f"type=bind,src={job},dst=/job,readonly"]),
+         "--mount", f"type=volume,src={volume},dst=/out" + ("" if mode == "build" else ",readonly"),
          "-v", "/work", "-v", "/home/bench", "--tmpfs", "/tmp:size=256m", IMAGE,
          "python3", "/opt/runner.py", mode],
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
-    out, log = [], []
-    reader = threading.Thread(target=lambda: out.append(p.stdout.read()))
+    out, log = [], collections.deque(maxlen=200)
+
+    def read():
+        out.append(p.stdout.read(MAX_RESULT + 1))
+        if len(out[0]) > MAX_RESULT:
+            docker("rm", "-f", f"{volume}-{mode}", check=False)
+    reader = threading.Thread(target=read)
     reader.start()
     try:
-        for line in p.stderr:
+        for line in iter(lambda: p.stderr.readline(1 << 16), ""):
             if line.startswith("@@"):
-                on_event(json.loads(line[2:]))
+                try:
+                    on_event(json.loads(line[2:]))
+                except (KeyError, TypeError, ValueError, AttributeError, RecursionError):
+                    pass  # only a progress message, so a damaged one is skipped
             else:
                 log.append(line)
         p.wait()
@@ -103,7 +139,49 @@ def container(mode, job, volume, on_event, *limits):
     if p.returncode:
         why = "\nThe container ran out of memory; try a larger --memory." if p.returncode == 137 else ""
         die(f"the {mode} container failed (exit {p.returncode}){why}\n{''.join(log)[-3000:]}")
-    return json.loads(out[0])
+    try:
+        return json.loads(out[0])
+    except (ValueError, RecursionError):
+        return None  # checked() explains
+
+
+def share(path, data):
+    path.write_text(json.dumps(data))
+    path.chmod(0o644)
+
+
+def checked(mode, res, programs, runs=0):
+    """A hostile program could write into the runner's output, so nothing from the container is trusted:
+    only the expected fields, types and characters get through to the terminal, the reports and the maths."""
+    text = lambda v: tidy(v)[:200] if isinstance(v, str) else None
+    def number(v):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not 0 < v < 1e15:
+            raise ValueError("bad number")
+        return v
+    def sha(v):
+        if not re.fullmatch("[0-9a-f]{64}", v):
+            raise ValueError("bad digest")
+        return v
+    try:
+        ids = [p["id"] for p in programs]
+        if mode == "build":
+            return {i: {"ok": res[i]["ok"] is True, "log": str(res[i]["log"])[-6000:], "flags": text(res[i]["flags"]),
+                        "size": number(res[i]["size"]) if res[i]["ok"] is True else None} for i in ids}
+        if mode == "wasm":
+            return {i: {"error": text(r["error"])} if "error" in r else
+                    {"size": number(r["size"]), "gzip": number(r["gzip"]), "digest": sha(r["digest"])}
+                    for i, r in res.items() if i in ids}
+        errors = {i: str(e)[-6000:] for i, e in res["errors"].items() if i in ids}
+        good = [i for i in ids if i not in errors]
+        if any(len(res["runs"][i]) != runs or not res["digests"][i] for i in good):
+            raise ValueError("missing rounds")
+        return {"errors": errors, "digests": {i: [sha(x) for x in res["digests"][i]] for i in good},
+                "runs": {i: [{"wall_ms": number(r["wall_ms"]), "cpu_ms": max(0.001, float(r["cpu_ms"])), "rss_kib": number(r["rss_kib"])}
+                             for r in res["runs"][i]] for i in good},
+                "versions": {k: text(res["versions"][k]) or "unknown" for k in ("blood", "rust", "python", "node")},
+                "host": {"cpu": text(res["host"]["cpu"]), "kernel": text(res["host"]["kernel"]), "arch": text(res["host"]["arch"])}}
+    except (KeyError, TypeError, ValueError, AttributeError, OverflowError):
+        die("the results came back damaged. One of the programs may be interfering with the measurement.")
 
 
 def ratios(rival, blood):
@@ -141,10 +219,9 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
     ensure_image()
     names = {p["id"]: LABEL[p["lang"]] for p in programs}
 
-    job = Path(tempfile.mkdtemp(prefix=f"{NAME}-"))
+    job = job_folder()
     volume = f"{NAME}-{secrets.token_hex(6)}"
     try:
-        (job / "src").mkdir()
         for p in programs:
             p["file"] = p["id"] + p["source"].suffix
             shutil.copyfile(p["source"], job / "src" / p["file"])
@@ -153,32 +230,35 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
         input_lines = count_lines(job / "input")
         spec = {"programs": [{k: p[k] for k in ("id", "lang", "file")} for p in programs]}
         (job / "build.json").write_text(json.dumps(spec))
-        for d in (job, job / "src"):
-            d.chmod(0o755)  # the container's user is not this user
+        for f in (job, *job.rglob("*")):
+            f.chmod(0o755 if f.is_dir() else 0o644)  # the container's user is not this user
 
         ui.title(f"{title}: {about}" if about else title)
         docker("volume", "create", volume)
         with ui.step("Squeezing sources into binaries") as show:
             built = container("build", job, volume, lambda e: show(f"now {names[e['now']]}"),
                               *build_limits)
+        built = checked("build", built, programs)
         for p in programs:
             if not built[p["id"]]["ok"]:
                 die(f"{p['source'].name} did not compile:\n{built[p['id']]['log']}")
 
         spec.update(runs=runs, warmup=warmup, timeout=timeout)
         for p in spec["programs"]:
-            p["path"] = built[p["id"]]["path"]
-        (job / "bench.json").write_text(json.dumps(spec))
+            p["path"] = f"/out/{p['id']}.bin" if p["lang"] in ("blood", "rust") else f"/out/{p['file']}"
+        share(job / "bench.json", spec)
         with ui.step(f"Racing {len(programs)} programs, {runs} rounds, same CPU, {memory} each") as show:
             res = container("bench", job, volume, ui.race(show, names, runs, warmup), "--memory", memory, "--memory-swap", memory,
                             "--cpuset-cpus", str(cpu))
+        res = checked("bench", res, programs, runs)
         small = {}
         if wasm and not res["errors"]:
-            (job / "wasm.json").write_text(json.dumps(spec))
+            share(job / "wasm.json", spec)
             with ui.step("Shrinking to WebAssembly"):
                 small = container("wasm", job, volume, lambda e: None, *build_limits)
+            small = checked("wasm", small, programs)
     finally:
-        shutil.rmtree(job, ignore_errors=True)
+        shutil.rmtree(job.parent, ignore_errors=True)
         docker("volume", "rm", "-f", volume, check=False)
 
     for p in programs:
@@ -201,7 +281,7 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
         wall = [r["wall_ms"] for r in rs]
         w = small.get(p["id"], {})
         rows.append({
-            "lang": p["lang"], "file": p["source"].name, "lines": p["lines"],
+            "lang": p["lang"], "file": tidy(p["source"].name), "lines": p["lines"],
             "wall_ms": statistics.median(wall), "wall_min": min(wall), "wall_max": max(wall),
             "cpu_ms": statistics.median(r["cpu_ms"] for r in rs),
             "rss_mib": max(r["rss_kib"] for r in rs) / 1024,
@@ -212,16 +292,17 @@ def run(files, input_path, title, command, about, runs, warmup, memory, cpu, tim
             "vs_blood": None if p is blood else ratios(rs, res["runs"][blood["id"]]),
             "samples": rs,
         })
+    res["host"]["cpu"] = tidy(cpu_name()) if platform.system() == "Darwin" else res["host"]["cpu"] or tidy(cpu_name())
     rows.sort(key=lambda r: r["wall_ms"])
     others = docker("ps", "-q").stdout.split()
     data = {
         "tool": NAME, "title": title, "about": about, "when": time.strftime("%Y-%m-%d %H:%M"), "rows": rows,
         "runs": runs, "warmup": warmup, "memory": memory, "cpu_index": cpu,
-        "input_file": Path(input_path).name, "input_lines": input_lines,
+        "input_file": tidy(Path(input_path).name), "input_lines": input_lines,
         "input_mib": Path(input_path).stat().st_size / 2**20,
         "timeout": timeout,
         "output_sha256": next(iter(seen.values()))[0], "host": res["host"],
-        "host_os": platform.system(), "versions": res["versions"], "other_containers": len(others),
+        "host_os": {"Darwin": "macOS"}.get(platform.system(), platform.system()), "versions": res["versions"], "other_containers": len(others),
         "image": docker("image", "inspect", "-f", "{{.Id}}", IMAGE).stdout.strip(),
         "command": command,
     }
@@ -286,8 +367,12 @@ def make_input(name):
 
 def read_about(folder):
     """The title and description from a folder's about.txt, or blanks. Without the two labels, line one is the title."""
+    f = Path(folder) / ABOUT
     try:
-        lines = (Path(folder) / ABOUT).read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        if f.is_symlink() or not f.is_file():  # a link could pull a private file into a report you share
+            return "", ""
+        with open(f, encoding="utf-8-sig", errors="replace") as text:
+            lines = text.read(4000).splitlines()
     except OSError:
         return "", ""
     got, key = {"title": [], "description": []}, "title"
@@ -353,9 +438,9 @@ def own_job(files, inp, title=None, about=None):
     The receipt gets file names only: full paths would leak your folder and user names."""
     folder = next((Path(f).resolve().parent for f in files if Path(f).suffix == ".blood"), Path.cwd())
     saved = read_about(folder)
-    quote = lambda a: f'"{a}"' if " " in a else a
+    quote = lambda a: a if re.fullmatch(r"\w[\w.-]*", a) else f'"{a}"' if re.fullmatch(r"[\w. ()+,=@-]+", a) else shlex.quote(tidy(a))
     command = "run " + " ".join(quote(Path(f).name) for f in files) + f" --input {quote(Path(inp).name)}"
-    return files, inp, tidy(title) or saved[0] or folder.name, command, tidy(about) or saved[1]
+    return files, inp, tidy(title) or saved[0] or tidy(folder.name), command, tidy(about) or saved[1]
 
 
 def folder_job(folder, given_input=None, title=None, about=None):

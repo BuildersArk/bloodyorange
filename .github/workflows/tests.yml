@@ -2,6 +2,7 @@ name: Tests
 on:
   push: { branches: [main] }
   pull_request:
+  workflow_dispatch: # also runs the full suite, on real Intel and Arm machines
 permissions: { contents: read }
 jobs:
   quick:
@@ -15,4 +16,16 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with: { python-version: "${{ matrix.python }}" }
-      - run: cd tests && PYTHONPATH=.. python -m unittest test_bloodyorange.{Report,Folders,Live,Machine,Logo,Privacy}
+      - run: cd tests && PYTHONPATH=.. python -m unittest test_bloodyorange.{Report,Folders,Live,Hostile,Machine,Logo,Privacy}
+  full:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { machine: [ubuntu-latest, ubuntu-24.04-arm] }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: python3 -m unittest discover tests
+      - run: python3 bloodyorange.py demo --runs 3 --warmup 0

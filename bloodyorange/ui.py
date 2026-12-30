@@ -19,11 +19,19 @@ def setup():
         utf8 = False
 
 
+def code(layer, rgb):
+    """Apple's Terminal only gained full colour recently, so it gets the nearest of the 256 classic ones unless it says otherwise."""
+    if os.environ.get("TERM_PROGRAM") == "Apple_Terminal" and os.environ.get("COLORTERM") not in ("truecolor", "24bit"):
+        r, g, b = (0 if v < 48 else 1 if v < 115 else (v - 35) // 40 for v in rgb)
+        return f"{layer};5;{16 + 36 * r + 6 * g + b}"
+    return f"{layer};2;{rgb[0]};{rgb[1]};{rgb[2]}"
+
+
 def paint(text, rgb, bold=False, back=None):
     if not COLOR:
         return text
-    behind = f";48;2;{back[0]};{back[1]};{back[2]}" if back else ""
-    return f"\x1b[{'1;' if bold else ''}38;2;{rgb[0]};{rgb[1]};{rgb[2]}{behind}m{text}\x1b[0m"
+    behind = ";" + code(48, back) if back else ""
+    return f"\x1b[{'1;' if bold else ''}{code(38, rgb)}{behind}m{text}\x1b[0m"
 
 
 def fade(text, a=ORANGE, b=GOLD):
@@ -38,7 +46,7 @@ def say(text=""):
 def clean(text):
     """Program output is untrusted: drop control codes so it cannot drive the terminal."""
     text = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", str(text))
-    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", "", text)
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]", "", text)
 
 
 def banner():

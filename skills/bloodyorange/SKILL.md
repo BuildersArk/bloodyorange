@@ -9,7 +9,7 @@ Compiles and races the same program in several languages inside an offline Docke
 
 ## Before you start
 
-- Needs Docker running, Python 3.9+ and an x86-64 machine.
+- Needs Docker running and Python 3.9+. Works on Windows, macOS and Linux, on Intel, AMD and Arm.
 - Run it as `bloodyorange` if installed, otherwise `python bloodyorange.py` from the project folder.
 - The first run downloads the compilers and builds an image of about 3 GB, which takes several minutes. Tell the user before starting it.
 

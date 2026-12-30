@@ -1,0 +1,36 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bloodyorange"
+dynamic = ["version"]
+description = "Did porting this to Blood pay off? Race Blood against Rust, Python and Node.js on your own machine."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.9"
+dependencies = []
+authors = [{ name = "BuildersArk LLC" }]
+keywords = ["blood", "blood-lang", "benchmark", "rust", "docker"]
+classifiers = ["Environment :: Console", "Topic :: System :: Benchmark", "Programming Language :: Python :: 3"]
+
+[project.urls]
+Homepage = "https://github.com/buildersark/bloodyorange"
+Issues = "https://github.com/buildersark/bloodyorange/issues"
+
+[project.scripts]
+bloodyorange = "bloodyorange.cli:start"
+
+[tool.hatch.version]
+path = "bloodyorange/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/bloodyorange", "/bloodyorange.py", "/docker", "/examples", "/tests", "/skills", "/logo.svg", "/README.md", "/LICENSE"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["bloodyorange"]
+
+[tool.hatch.build.targets.wheel.force-include]
+docker = "bloodyorange/docker"
+examples = "bloodyorange/examples"

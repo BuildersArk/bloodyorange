@@ -1,0 +1,6 @@
+Package {
+    name: "prog"
+    src: "."
+    caps: [.Fs, .Env, .Stdio]
+    deps: [Dep { name: "regex", source: .Blood }]
+}

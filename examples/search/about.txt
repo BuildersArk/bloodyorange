@@ -1,0 +1,2 @@
+title: Search engine
+description: Search algorithm (BM25): indexes 20,000 documents and ranks them for 200 queries

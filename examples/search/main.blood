@@ -1,0 +1,82 @@
+/// Build a full-text index, then rank documents for each query with BM25.
+namespace search
+
+@derive(Copy)
+pub struct Posting { doc: u32, tf: u32 }
+
+@derive(Copy)
+pub struct Hit { doc: u32, score: f64 }
+
+pub fn rank(text: str) -> str fails { std.Malformed, std.Overflow } {
+    let lines = text.lines()
+    let n_queries = std.num.parse_u64(lines[0])?
+    let first = n_queries + 1
+
+    let index: Map<str, Vec<Posting>> = Map.new()
+    let lengths: Vec<u64> = []
+    for i in first..lines.len() {
+        let doc = (i - first).to_u32()
+        let n: u64 = 0
+        for w in lines[i].split(" ") {
+            n += 1
+            if index.index_of_str_opt(w) is .Some(at) {
+                index.with_value_mut(at) { mut ps =>
+                    let last = ps.len() - 1
+                    if ps[last].doc == doc {
+                        ps[last].tf += 1
+                    } else {
+                        ps.push(Posting { doc, tf: 1 })
+                    }
+                }
+            } else {
+                index.insert_str_view(w, [Posting { doc, tf: 1 }])
+            }
+        }
+        lengths.push(n)
+    }
+
+    let k1: f64 = 1.2
+    let b: f64 = 0.75
+    let docs = lengths.len().to_f64()
+    let total: u64 = 0
+    for n in lengths { total += n }
+    let average = total.to_f64() / docs
+    let out = ""
+    for q in 1..first {
+        let scores: Map<u32, f64> = Map.new()
+        for w in lines[q].split(" ") {
+            if index.get_view(w) is .Some(ps) {
+                let df = ps.len().to_f64()
+                let idf = std.f64.ln(1.0 + (docs - df + 0.5) / (df + 0.5))
+                for i in 0..ps.len() {
+                    let p = ps[i]
+                    let tf = p.tf.to_f64()
+                    let norm = tf + k1 * (1.0 - b + b * lengths[p.doc.to_u64()].to_f64() / average)
+                    let old = scores.lookup(p.doc) ?? 0.0
+                    scores.insert(p.doc, old + idf * tf * (k1 + 1.0) / norm)
+                }
+            }
+        }
+        let hits: Vec<Hit> = []
+        scores.for_each { doc, score => hits.push(Hit { doc, score }) }
+        hits.sort_by { x, y =>
+            match y.score.cmp(x.score) {
+                .Equal => x.doc.cmp(y.doc),
+                o => o,
+            }
+        }
+        out.push(lines[q])
+        out.push(":")
+        for i in 0..std.num.min(hits.len(), 5) {
+            out.push(" ${hits[i].doc}=${std.f64.floor(hits[i].score * 1000.0 + 0.5).to_u64()}")
+        }
+        out.push("\n")
+    }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    std.sys.Stdio.write_out(rank(text)?)?
+    0
+}

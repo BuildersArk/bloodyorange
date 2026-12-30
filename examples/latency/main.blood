@@ -1,0 +1,43 @@
+/// Requests, server errors and p50/p95/p99 response time for each API endpoint in a log.
+namespace latency
+
+pub struct Stats { times: Vec<u64>, errors: u64 }
+
+pub fn percentile(sorted: Vec<u64>, p: u64) -> u64 {
+    sorted[(sorted.len() - 1) * p / 100]
+}
+
+pub fn report(text: str) -> str fails { std.Malformed, std.Overflow } {
+    let stats: Map<str, Stats> = Map.new()
+    for line in text.lines() {
+        let f = line.split(" ")
+        let key = "${f[1]} ${f[2]}"
+        let micros = std.num.parse_u64(f[4])?
+        let failed: u64 = if f[3].starts_with("5") { 1 } else { 0 }
+        if stats.index_of_str_opt(key) is .Some(at) {
+            stats.with_value_mut(at) { mut s =>
+                s.times.push(micros)
+                s.errors += failed
+            }
+        } else {
+            stats.insert(key, Stats { times: [micros], errors: failed })
+        }
+    }
+    let rows: Vec<str> = []
+    for i in 0..stats.len() {
+        let key = stats.keys_view()[i].clone()
+        stats.with_value_mut(i) { mut s =>
+            s.times.sort_unstable()
+            let t = s.times.len()
+            rows.push("$key $t ${s.errors} ${percentile(s.times, 50)} ${percentile(s.times, 95)} ${percentile(s.times, 99)} ${s.times[t - 1]}\n")
+        }
+    }
+    rows.sort()
+    std.text.join(rows, "")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    std.sys.Stdio.write_out(report(text)?)?
+    0
+}

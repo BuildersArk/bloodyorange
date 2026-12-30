@@ -1,0 +1,38 @@
+namespace wordcount
+
+pub struct Row { word: str, n: u64 }
+
+pub fn count(text: str) -> str {
+    let m: Map<str, u64> = Map.new()
+    for line in text.lines() {
+        for w in line.split(" ") {
+            if !w.is_empty() {
+                let n = m.lookup(w) ?? 0
+                m.insert_str_view(w, n + 1)
+            }
+        }
+    }
+    let rows: Vec<Row> = []
+    m.for_each { w, n => rows.push(Row { word: w.clone(), n }) }
+    rows.sort_by { a, b =>
+        match b.n.cmp(a.n) {
+            .Equal => a.word.cmp(b.word),
+            o => o,
+        }
+    }
+    let out = ""
+    for i in 0..rows.len() {
+        out.push("${rows[i].word} ${rows[i].n}\n")
+    }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    std.sys.Stdio.write_out(count(text))?
+    0
+}
+
+test "counts, then sorts by count and word" {
+    assert count("b a\nc a\n") == "a 2\nb 1\nc 1\n"
+}

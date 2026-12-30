@@ -1,0 +1,24 @@
+namespace logregex
+
+pub fn select(data: [u8], m: regex.Matcher, mut out: std.bytes.Bytes) {
+    let scratch = m.scratch()
+    let at: u64 = 0
+    while at < data.len() {
+        let nl = std.bytes.find_byte(data, at, data.len(), '\n')
+        let line = data[at..nl]
+        if m.is_match_bytes_at_scratch(line, 0, mut scratch) {
+            out.push_bytes(line)
+            out.push_byte('\n')
+        }
+        at = nl + 1
+    }
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, regex.Refused } {
+    let m = regex.Matcher.compile("(GET|POST) /api/v[0-9]+/users/[0-9]+ HTTP/1\\.1\" 5[0-9][0-9] ", regex.CompileOptions { unicode: false, budget: regex.BudgetMode.Runtime })?
+    let data = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+    let out = std.bytes.Bytes.new()
+    select(data, m, mut out)
+    std.sys.Stdio.write_out(out)?
+    0
+}

@@ -1,0 +1,2 @@
+title: JSON filter
+description: JSON parsing: decodes log lines and keeps the slow errors

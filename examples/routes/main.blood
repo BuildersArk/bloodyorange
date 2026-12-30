@@ -1,0 +1,61 @@
+/// Shortest driving time between pairs of places on a road map (Dijkstra).
+namespace routes
+
+@derive(Copy)
+pub struct Road { to: u64, seconds: u64 }
+
+pub fn solve(text: str) -> str fails { std.Malformed, std.Overflow } {
+    let data: Vec<u64> = []
+    for line in text.lines() {
+        for word in line.split(" ") {
+            data.push(std.num.parse_u64(word)?)
+        }
+    }
+    let places = data[0]
+    let roads = data[1]
+    let trips = data[2]
+    let near: Vec<Vec<Road>> = []
+    for _ in 0..places { near.push([]) }
+    let at: u64 = 3
+    for _ in 0..roads {
+        let a = data[at]
+        let b = data[at + 1]
+        let seconds = data[at + 2]
+        near[a].push(Road { to: b, seconds })
+        near[b].push(Road { to: a, seconds })
+        at += 3
+    }
+
+    let out = ""
+    for _ in 0..trips {
+        let start = data[at]
+        let end = data[at + 1]
+        at += 2
+        let best: Vec<Option<u64>> = Vec.filled(places, .None)
+        let queue: std.BinaryHeap<std.Reverse<(u64, u64)>> = std.BinaryHeap.new()
+        queue.push(std.Reverse.new((0, start)))
+        let settled: u64 = 0
+        while queue.pop() is .Some(top) {
+            let (time, place) = top.value
+            if best[place].is_some() { continue }
+            best[place] = .Some(time)
+            settled += 1
+            if place == end { break }
+            for i in 0..near[place].len() {
+                let road = near[place][i]
+                if best[road.to].is_none() {
+                    queue.push(std.Reverse.new((time + road.seconds, road.to)))
+                }
+            }
+        }
+        let answer = if best[end] is .Some(t) { "$t" } else { "-1" }
+        out.push("$start $end $answer $settled\n")
+    }
+    out
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let text = std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()?
+    std.sys.Stdio.write_out(solve(text)?)?
+    0
+}

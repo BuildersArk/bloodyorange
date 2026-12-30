@@ -1,0 +1,36 @@
+namespace jsonfilter
+
+@derive(std.Json)
+pub struct Rec { id: u64, ts: u64, level: str, msg: str, lat: u64 }
+
+pub fn select(data: [u8], mut out: std.bytes.Bytes) fails { std.json.Bad } {
+    let hits: u64 = 0
+    let sum: u64 = 0
+    let at: u64 = 0
+    while at < data.len() {
+        let nl = std.bytes.find_byte(data, at, data.len(), '\n')
+        if nl > at {
+            let r = std.json.decode_bytes<Rec>(data[at..nl])?
+            if r.level == "error" && r.lat > 500 {
+                hits += 1
+                sum += r.lat
+                out.push_u64(r.id)
+                out.push_byte(' ')
+                out.push_u64(r.lat)
+                out.push_byte(' ')
+                out.push_str(r.msg)
+                out.push_byte('\n')
+            }
+        }
+        at = nl + 1
+    }
+    out.push_str("total $hits $sum\n")
+}
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { std.sys.IoError, std.json.Bad } {
+    let data = std.sys.Stdio.read_all_bytes(std.u64.MAX)?
+    let out = std.bytes.Bytes.new()
+    select(data, mut out)?
+    std.sys.Stdio.write_out(out)?
+    0
+}

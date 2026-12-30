@@ -1,0 +1,2 @@
+title: API latency report
+description: Statistics: works out p50, p95 and p99 response times for each API endpoint

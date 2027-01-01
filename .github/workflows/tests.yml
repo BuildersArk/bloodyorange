@@ -7,7 +7,7 @@ permissions: { contents: read }
 jobs:
   quick:
     # The tests that need no Docker image. Run the full suite locally before a release.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     strategy:
       matrix: { python: ["3.9", "3.14"] }
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { machine: [ubuntu-latest, ubuntu-24.04-arm] }
+      matrix: { machine: [ubuntu-24.04, ubuntu-24.04-arm] }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

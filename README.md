@@ -4,15 +4,18 @@
 
 # bloodyorange
 
-**Everyone has a Blood benchmark. This one runs your code.**
+**Most Blood benchmarks run someone else's code. This one runs yours.**
 
 Blood vs Rust, Python and Node.js · same CPU · same input · same answer, or no result
 
 <img src="assets/cli.gif" width="860" alt="Terminal recording: bloodyorange compiles a search engine in four languages, shows live rounds, then prints times, memory and sizes">
 
-<sub>A real run on a laptop, sped up about 9 times. When it's a tie, it says so.</sub>
+<sub>A real run on a laptop with Blood 0.0.28, sped up about 9 times. When it's a tie, it says so.</sub>
 
 </div>
+
+> [!WARNING]
+> **bloodyorange is an experimental tool for an early pre-alpha language.** Blood's own README says it "will change a lot, with no backward compatibility before 1.0", and new versions often come out within a day or two of each other. Expect results to change between versions, and programs or this tool to break. Use a result to learn something, not as the only reason for a production decision. See [Blood keeps changing](#blood-keeps-changing).
 
 Published benchmarks tell you how someone else's program did on someone else's server. bloodyorange answers the question you actually have: did porting *this* to Blood pay off, on *my* machine?
 
@@ -44,18 +47,18 @@ It asks which folder your programs are in, shows what it found, and starts the r
 
 ## Built-in examples
 
-Median times from the same laptop, one CPU, 12 rounds each:
+Median times from one laptop on 1 January 2027, one CPU, 12 rounds each, with Blood 0.0.30, Rust 1.101, Node.js 26 and Python 3.14. They will change as Blood does:
 
 | Example | What it does | Blood | Rust | Node.js | Python |
 |---|---|--:|--:|--:|--:|
-| `search` | Index 20,000 documents and rank them for 200 queries (BM25); often too close to call against Rust | 175 ms | 185 ms | 2,037 ms | 3,212 ms |
-| `routes` | Fastest routes across a city road map (Dijkstra) | 64.6 ms | **53.6 ms** | 533 ms | 926 ms |
-| `latency` | p50, p95 and p99 response times per API endpoint | 234 ms | **148 ms** | 924 ms | 1,020 ms |
-| `jsonfilter` | Decode JSON lines, keep slow errors | **51.3 ms** | 139 ms | 470 ms | 1,450 ms |
-| `logregex` | Find failed API calls in a web log with a regex | **69.4 ms** | 82.1 ms | 290 ms | 604 ms |
-| `wordcount` | Count words, sort by frequency (Blood and Rust too close to call) | 458 ms | 416 ms | 1,439 ms | 1,755 ms |
+| `search` | Index 20,000 documents and rank them for 200 queries (BM25); Blood and Rust too close to call | 155 ms | 188 ms | 1,826 ms | 3,331 ms |
+| `routes` | Fastest routes across a city road map (Dijkstra) | 65.9 ms | **54.3 ms** | 421 ms | 921 ms |
+| `latency` | p50, p95 and p99 response times per API endpoint | 189 ms | **130 ms** | 756 ms | 856 ms |
+| `jsonfilter` | Decode JSON lines, keep slow errors | **59.6 ms** | 160 ms | 488 ms | 1,848 ms |
+| `logregex` | Find failed API calls in a web log with a regex | **62.6 ms** | 83.2 ms | 209 ms | 516 ms |
+| `wordcount` | Count words, sort by frequency | 389 ms | **327 ms** | 1,385 ms | 1,554 ms |
 
-Blood won two, Rust won two, and two are near ties.
+Against Rust, Blood won two, lost three, and one was too close to call. This was an ordinary laptop with other programs open, so expect your numbers to differ.
 
 Run one with `bloodyorange demo search`, or all six with `bloodyorange demo`. To add one, make a folder in `examples/` with the programs, an `input.txt` and an `about.txt`.
 
@@ -123,18 +126,27 @@ Gzipped sizes for the built-in examples:
 
 | Example | Blood | Rust |
 |---|--:|--:|
-| `search` | **29.3 KiB** | 38.1 KiB |
-| `routes` | **19.7 KiB** | 26.7 KiB |
-| `latency` | 35.1 KiB | **34.0 KiB** |
-| `jsonfilter` | **22.5 KiB** | 38.2 KiB |
-| `logregex` | **162 KiB** | 294 KiB |
-| `wordcount` | **24.6 KiB** | 30.1 KiB |
+| `search` | **26.2 KiB** | 38.3 KiB |
+| `routes` | **18.0 KiB** | 26.6 KiB |
+| `latency` | **33.2 KiB** | 34.0 KiB |
+| `jsonfilter` | **23.9 KiB** | 38.1 KiB |
+| `logregex` | **161 KiB** | 287 KiB |
+| `wordcount` | **23.0 KiB** | 29.9 KiB |
 
 ## How it works
 
 Everything runs locally: no account, no telemetry, no uploads. Your programs are compiled and raced in isolated, throwaway containers with no network, a read-only system, and only a copy of the files you chose.
 
 Setup downloads the compilers once, pinned by checksum where the publisher provides one. Docker isolation is strong but not absolute, so treat code from strangers with the usual care.
+
+## Blood keeps changing
+
+Blood is [early pre-alpha](https://github.com/anomalyco/blood#readme) and makes no promise of backward compatibility before 1.0. Three releases came out between 30 December 2026 and 1 January 2027 alone. For this tool, that means:
+
+- **The Blood version is pinned**, currently to 0.0.30. bloodyorange doesn't pick up a new Blood release by itself, so it may be behind the latest one.
+- **A result belongs to one version.** Every receipt records the exact compiler versions. A newer Blood can be faster, slower or give a different winner, so don't compare receipts made with different versions as if they were the same test.
+- **Your program may stop compiling** after bloodyorange moves to a newer Blood. Blood's release notes list the breaking changes.
+- **bloodyorange is experimental too.** Its commands, options and receipt format may change before 1.0. It comes with no warranty; see the [licence](LICENSE).
 
 ## Fair by design
 
@@ -158,6 +170,16 @@ Keep these in mind when reading a result:
 - WebAssembly speed
 - A GitHub Action that posts receipts on pull requests
 
+## Related tools
+
+bloodyorange isn't the only way to compare Blood with other languages. Depending on what you need, one of these may suit you better:
+
+- [blood-benchmarks](https://github.com/anomalyco/blood-benchmarks): the Blood team's own benchmarks against Rust, C, C++, Go and Zig, using a fixed set of programs.
+- [paint2blood](https://github.com/haalp/paint2blood) and [blood-anything](https://github.com/nazeeh111/blood-anything): translate existing code to Blood, check it against the original and time both.
+- [fast-anything-blood](https://github.com/ChargingTrex/fast-anything-blood): times any two commands in alternating order and checks that their output matches.
+
+bloodyorange doesn't translate code. It's for when you already have both versions and want to race up to four languages at once in one offline container, with memory, binary size and WebAssembly size in a report you can share.
+
 ## Development
 
 ```sh
@@ -175,8 +197,6 @@ python bloodyorange.py image         # rebuild after changing docker/
 | `docker/` | the image, the in-container runner and the C timer |
 | `skills/` | instructions for coding agents |
 | `examples/` | six programs, each in four languages |
-
-Blood is pre-alpha and changes often, so its version is pinned (currently 0.0.28).
 
 bloodyorange is an independent project, not affiliated with the Blood team.
 

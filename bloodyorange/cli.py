@@ -6,12 +6,12 @@ from . import __version__, ui
 from .report import LABEL, verdicts, write_reports
 
 NAME = "bloodyorange"
-BLOOD_VERSION = "0.0.28"
+BLOOD_VERSION = "0.0.30"
 HERE = Path(__file__).resolve().parent
 ROOT = HERE if (HERE / "docker").is_dir() else HERE.parent  # installed copy, or the project folder
 RUN_AS = f"python {NAME}.py" if sys.argv[0].endswith(".py") else NAME
 MAX_RESULT = 32 << 20  # far more than an honest run sends back
-IMAGE = f"{NAME}:{BLOOD_VERSION}-r3"  # raise the last number whenever docker/ changes
+IMAGE = f"{NAME}:{BLOOD_VERSION}-r1"  # raise the last number whenever docker/ changes
 LANGS = {".blood": "blood", ".rs": "rust", ".py": "python", ".js": "node", ".mjs": "node"}
 EXAMPLES = ROOT / "examples"  # every folder in here with a .blood file is a demo
 ABOUT = "about.txt"

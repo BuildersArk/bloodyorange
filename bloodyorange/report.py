@@ -36,7 +36,7 @@ def notes(d):
            "Everything ran on one CPU, so multi-threaded programs get no benefit here.",
            "Blood checks integer overflow in release builds; Rust's release default does not.",
            "Peak memory is the highest of all timed runs.",
-           "Blood is early pre-alpha and bloodyorange is experimental. This result is for the versions listed here; another Blood release may change it."]
+           "Blood is early pre-alpha. This result is for the versions listed here; another Blood release may change it."]
     if wasm_rows(d):
         out.append("WebAssembly files are built for size (WASI target) and run once to check the answer. They are not timed.")
     out += [f"{LABEL[r['lang']]} {r['wasm_error']}, so it has no WebAssembly size." for r in d["rows"] if r.get("wasm_error")]

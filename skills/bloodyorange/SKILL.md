@@ -72,7 +72,7 @@ The path to `report.html` is printed last. `receipt.json` is in the same folder:
 
 - Say it plainly when Blood lost or it was too close to call.
 - Give the numbers with their limits: one machine, one input, one CPU, start-up included.
-- Say that bloodyorange is experimental and Blood is early pre-alpha, and name the Blood version from the receipt. The result may not hold for the next release.
+- Say that Blood is early pre-alpha, and name the Blood version from the receipt. The result may not hold for the next release.
 - Reports contain file names, the title and description, the CPU model and the command, but no source code. Don't post or upload a report unless the user asks.
 
 ## If it fails

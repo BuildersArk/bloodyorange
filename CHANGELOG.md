@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-First release. Experimental: commands, options and the receipt format may change before 1.0.
+First release.
 
 - Race a Blood program against the Rust, Python or Node.js version it replaces, on your own machine.
 - Every program gets the same CPU, memory limit and input. If the outputs differ by one byte, there is no result.

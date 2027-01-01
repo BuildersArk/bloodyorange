@@ -8,6 +8,8 @@
 
 Blood vs Rust, Python and Node.js · same CPU · same input · same answer, or no result
 
+`pip install bloodyorange`
+
 <img src="assets/cli.gif" width="860" alt="Terminal recording: bloodyorange compiles a search engine in four languages, shows live rounds, then prints times, memory and sizes">
 
 <sub>A real run on a laptop with Blood 0.0.28, sped up about 9 times. When it's a tie, it says so.</sub>
@@ -37,9 +39,11 @@ It's one file with no external scripts or fonts, and it never includes your sour
 You need [Docker](https://docs.docker.com/get-docker/) and Python 3.9 or newer. It runs on Windows, macOS and Linux, on Intel, AMD and Arm chips, including Apple silicon Macs.
 
 ```sh
-pipx install bloodyorange
+pip install bloodyorange
 bloodyorange
 ```
+
+If your system blocks `pip install` outside a virtual environment, as Homebrew, Debian and Ubuntu do, use `pipx install bloodyorange`.
 
 No `pipx`? `python -m pip install bloodyorange` works too. To try it without installing, clone this repository and run `python bloodyorange.py`.
 

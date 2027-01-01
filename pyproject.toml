@@ -5,14 +5,14 @@ build-backend = "hatchling.build"
 [project]
 name = "bloodyorange"
 dynamic = ["version", "readme"]
-description = "Experimental: did porting this to Blood pay off? Race Blood against Rust, Python and Node.js on your own machine."
+description = "Did porting this to Blood pay off? Race Blood against Rust, Python and Node.js on your own machine."
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.9"
 dependencies = []
 authors = [{ name = "BuildersArk LLC" }]
 keywords = ["blood", "blood-lang", "benchmark", "rust", "docker"]
-classifiers = ["Development Status :: 3 - Alpha", "Environment :: Console", "Topic :: System :: Benchmark", "Programming Language :: Python :: 3"]
+classifiers = ["Environment :: Console", "Topic :: System :: Benchmark", "Programming Language :: Python :: 3"]
 
 [project.urls]
 Changelog = "https://github.com/buildersark/bloodyorange/blob/main/CHANGELOG.md"

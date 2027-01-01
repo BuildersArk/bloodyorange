@@ -12,4 +12,4 @@ First release. Experimental: commands, options and the receipt format may change
 - Six built-in examples in all four languages, a guided mode, and a skill for coding agents.
 - Runs offline in a locked-down container once its one-time setup is done.
 
-Uses Blood 0.0.30, Rust 1.101, Node.js 26 and Python 3.14. Blood is early pre-alpha with no backward compatibility before 1.0, so results can change with every Blood release. Needs Docker. Works on Windows, macOS and Linux, on Intel, AMD and Arm chips. Arm support is new and has been tested under emulation; reports from real Arm machines are welcome.
+Uses Blood 0.0.30, Rust 1.101, Node.js 26 and Python 3.14. Blood is early pre-alpha with no backward compatibility before 1.0, so results can change with every Blood release. Needs Docker. Works on Windows, macOS and Linux, on Intel, AMD and Arm chips. Arm support is new: it has been tested on a real Arm Linux machine, but not yet on an Apple silicon Mac. Reports from Macs are welcome.
